@@ -396,16 +396,13 @@ prompt (`window::overflow` reads each server's wording) lowers the count or the 
 trims, and the step runs again, up to 3 times a turn. Ollama can answer a prompt with the
 refusal of the one before it; a refusal counting more tokens than the bytes sent is retried
 as any server failure. An Ollama that did not say what it holds is asked again before the
-request.
+request. When this turn's newest result alone is too much, its middle is cut out. A summary
+that comes back empty (a thinking model can spend it all on thought) is replaced by the
+person's messages, each cut to 200 characters.
 
 Thinking models think at `/api/generate` as they did at `/v1/completions`, and the thought is
 thrown away the same. The tokens written are counted from the answer, as before. Turning
 thought off (`think: false`) would change answers and is not done.
-
-When this
-turn's newest result alone is too much, its middle is cut out. A summary that comes back
-empty (a thinking model can spend it all on thought) is replaced by the person's messages,
-each cut to 200 characters.
 
 Measured with `sidle agent eval docs/agent-evals/long-context.json` (long chats, long
 messages and number tables, each asking for a fact from the start; 6 cases), on a 4-core
@@ -415,24 +412,23 @@ Right answers / wrong answers / turns that ended in an error, of 18:
 
 | Server and model | Before | After |
 |---|---|---|
-| Ollama, qwen3:0.6b | 8 / 10 / 0 | 11 / 4 / 3 |
-| Ollama, llama3.2:1b | 1 / 17 / 0 | 11 / 7 / 0 |
-| llama.cpp at 8,192, qwen3-0.6b | 6 / 0 / 12 | 4 / 10 / 4 |
-| llama.cpp at 4,096, qwen3-0.6b | 0 / 0 / 18 | 0 / 4 / 14 |
+| Ollama, qwen3:0.6b | 8 / 10 / 0 | 10 / 5 / 3 |
+| Ollama, llama3.2:1b | 1 / 17 / 0 | 12 / 6 / 0 |
+| llama.cpp at 8,192, qwen3-0.6b | 6 / 0 / 12 | 9 / 4 / 5 |
+| llama.cpp at 4,096, qwen3-0.6b | 0 / 0 / 18 | 0 / 2 / 16 |
 
 - Before, every Ollama answer came back with HTTP 200, so each wrong one was silent.
-- Of the 21 errors left, 19 are turns whose new message, with the instructions, is more than
-  the server holds (a table of 7,000 to 8,000 characters is about a token a character; a
-  13,000 character message at 4,096): a message is never cut. The other 2 are a small model
-  writing about 10 KB in one turn at 4,096, which is not cut either.
+- Of the 24 errors left, 20 are turns whose new message, with the instructions, is more than
+  the server holds (a table of 7,000 to 8,000 characters is about a token a character; 13,000
+  characters or more at 4,096): a message is never cut. The other 4 are a small model writing
+  very long answers within a turn at 4,096, which are not cut either.
 - The wrong answers left are mostly a fact the model's summary dropped.
-- llama.cpp at 8,192 gave two fewer right answers: the same cases now mostly finish, and
-  the summary loses the fact.
+- Five llama.cpp runs were repeated on a fresh server: llama-server's prompt cache outgrew
+  the machine's 8 GB over many runs and it was killed.
 
-Short conversations (`heldout.json`, nothing to trim): Ollama 97 of 100 before and 91 of 100
-after (5 runs), llama.cpp 40 of 40 and 39 of 40 (2 runs). The same agent prompt sent to
-`/v1/completions` and `/api/generate` with 8 seeds gave the same prompt token count and the
-same text every time, so the Ollama difference is taken to be sampling noise.
+Short conversations (`heldout.json`, nothing to trim), 2 runs: Ollama 39 of 40 before and 38
+of 40 after, llama.cpp 40 of 40 both. Tokens written a run: Ollama 1,166 and 1,245 before,
+1,033 and 1,124 after; llama.cpp 4,216 and 4,194 before, 4,056 and 4,376 after.
 
 ### 5.4 Tool registry and middleware
 
